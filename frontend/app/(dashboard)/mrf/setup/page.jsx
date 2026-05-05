@@ -1,0 +1,139 @@
+"use client";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { Loader2, Lock, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { FieldGroup, Field, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { useDataStore } from "@/lib/store";
+const mrfSetupSchema = z.object({
+    talukId: z.string().min(1, "Please select a taluk"),
+    mrfName: z.string().min(2, "MRF name must be at least 2 characters"),
+    operatorName: z.string().min(2, "Operator name must be at least 2 characters"),
+    manpower: z.coerce.number().min(1, "Must have at least 1 worker"),
+    contact: z.string().min(10, "Please enter a valid contact number"),
+});
+export default function MRFSetupPage() {
+    const { mrfSetup, setMRFSetup, taluks } = useDataStore();
+    const { register, handleSubmit, setValue, formState: { errors, isSubmitting }, } = useForm({
+        resolver: zodResolver(mrfSetupSchema),
+        defaultValues: mrfSetup ? {
+            talukId: mrfSetup.talukId,
+            mrfName: mrfSetup.mrfName,
+            operatorName: mrfSetup.operatorName,
+            manpower: mrfSetup.manpower,
+            contact: mrfSetup.contact,
+        } : undefined,
+    });
+    const onSubmit = async (data) => {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        setMRFSetup({
+            id: `mrf-${Date.now()}`,
+            talukId: data.talukId,
+            zpId: "zp-001",
+            mrfName: data.mrfName,
+            operatorName: data.operatorName,
+            manpower: data.manpower,
+            contact: data.contact,
+            isComplete: true,
+            createdAt: new Date().toISOString(),
+        });
+        toast.success("MRF setup completed successfully!");
+    };
+    const isLocked = mrfSetup?.isComplete;
+    return (<div className="max-w-2xl mx-auto space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">MRF Setup</h1>
+          <p className="text-muted-foreground">
+            One-time setup for your Material Recovery Facility
+          </p>
+        </div>
+        {isLocked && (<Badge variant="secondary" className="gap-1">
+            <Lock className="h-3 w-3"/>
+            Locked
+          </Badge>)}
+      </div>
+
+      {isLocked && (<Card className="border-primary/20 bg-primary/5">
+          <CardContent className="flex items-center gap-3 p-4">
+            <CheckCircle2 className="h-5 w-5 text-primary"/>
+            <div>
+              <p className="font-medium text-primary">Setup Complete</p>
+              <p className="text-sm text-muted-foreground">
+                The MRF setup has been completed and is now read-only
+              </p>
+            </div>
+          </CardContent>
+        </Card>)}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>MRF Information</CardTitle>
+          <CardDescription>
+            Enter the basic details of your Material Recovery Facility
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit(onSubmit)}>
+            <FieldGroup>
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="talukId">Taluk</FieldLabel>
+                  <Select defaultValue={mrfSetup?.talukId} onValueChange={(value) => setValue("talukId", value)} disabled={isLocked}>
+                    <SelectTrigger className="bg-background">
+                      <SelectValue placeholder="Select taluk"/>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {taluks.map((taluk) => (<SelectItem key={taluk.id} value={taluk.id}>
+                          {taluk.name}
+                        </SelectItem>))}
+                    </SelectContent>
+                  </Select>
+                  {errors.talukId && (<p className="text-sm text-destructive mt-1">{errors.talukId.message}</p>)}
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="mrfName">MRF Name</FieldLabel>
+                  <Input id="mrfName" placeholder="Enter MRF name" {...register("mrfName")} disabled={isLocked} className="bg-background"/>
+                  {errors.mrfName && (<p className="text-sm text-destructive mt-1">{errors.mrfName.message}</p>)}
+                </Field>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor="operatorName">Operator Name</FieldLabel>
+                  <Input id="operatorName" placeholder="Enter operator name" {...register("operatorName")} disabled={isLocked} className="bg-background"/>
+                  {errors.operatorName && (<p className="text-sm text-destructive mt-1">{errors.operatorName.message}</p>)}
+                </Field>
+
+                <Field>
+                  <FieldLabel htmlFor="manpower">Manpower (Workers)</FieldLabel>
+                  <Input id="manpower" type="number" placeholder="0" {...register("manpower")} disabled={isLocked} className="bg-background"/>
+                  {errors.manpower && (<p className="text-sm text-destructive mt-1">{errors.manpower.message}</p>)}
+                </Field>
+              </div>
+
+              <Field>
+                <FieldLabel htmlFor="contact">Contact Number</FieldLabel>
+                <Input id="contact" placeholder="Enter contact number" {...register("contact")} disabled={isLocked} className="bg-background"/>
+                {errors.contact && (<p className="text-sm text-destructive mt-1">{errors.contact.message}</p>)}
+              </Field>
+
+              {!isLocked && (<Button type="submit" className="w-full" disabled={isSubmitting}>
+                  {isSubmitting ? (<>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin"/>
+                      Saving...
+                    </>) : ("Complete Setup")}
+                </Button>)}
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+    </div>);
+}
