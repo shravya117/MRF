@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -35,7 +35,7 @@ function getRoleBadgeVariant(role) {
     }
 }
 export default function UserManagementPage() {
-    const { users, addUser, deleteUser, taluks } = useDataStore();
+    const { users, createUser, deleteUser, fetchUsers, fetchTaluks, taluks } = useDataStore();
     const [isOpen, setIsOpen] = useState(false);
     const { register, handleSubmit, setValue, reset, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(userSchema),
@@ -44,21 +44,37 @@ export default function UserManagementPage() {
         },
     });
     const onSubmit = async (data) => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        addUser({
-            id: `user-${Date.now()}`,
+        const result = await createUser({
             username: data.username,
+            password: data.password,
             role: data.role,
-            talukId: data.talukId,
-            createdAt: new Date().toISOString(),
+            assignedTo: {
+                talukId: data.talukId,
+            },
         });
-        toast.success("User created successfully!");
-        reset();
-        setIsOpen(false);
+        if (result) {
+            toast.success("User created successfully!");
+            reset();
+            setIsOpen(false);
+        }
+        else {
+            toast.error("Failed to create user");
+        }
     };
-    const handleDelete = (id, username) => {
-        deleteUser(id);
-        toast.success(`User "${username}" deleted successfully`);
+    useEffect(() => {
+        fetchUsers().catch(() => null);
+        if (taluks.length === 0) {
+            fetchTaluks().catch(() => null);
+        }
+    }, [fetchTaluks, fetchUsers, taluks.length]);
+    const handleDelete = async (id, username) => {
+        const success = await deleteUser(id);
+        if (success) {
+            toast.success(`User "${username}" deleted successfully`);
+        }
+        else {
+            toast.error("Failed to delete user");
+        }
     };
     const gpUsers = users.filter((u) => u.role === "gp");
     const mrfUsers = users.filter((u) => u.role === "mrf");

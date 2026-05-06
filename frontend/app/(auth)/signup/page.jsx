@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
@@ -26,7 +26,7 @@ const signupSchema = z.object({
 export default function SignupPage() {
     const router = useRouter();
     const { signup, isLoading } = useAuthStore();
-    const { taluks } = useDataStore();
+    const { taluks, fetchTaluks } = useDataStore();
     const [showPassword, setShowPassword] = useState(false);
     const { register, handleSubmit, setValue, watch, formState: { errors }, } = useForm({
         resolver: zodResolver(signupSchema),
@@ -35,6 +35,11 @@ export default function SignupPage() {
         },
     });
     const selectedRole = watch("role");
+    useEffect(() => {
+        if (taluks.length === 0) {
+            fetchTaluks().catch(() => null);
+        }
+    }, [taluks.length, fetchTaluks]);
     const onSubmit = async (data) => {
         const success = await signup(data.username, data.password, data.role, { talukId: data.talukId });
         if (success) {

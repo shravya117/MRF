@@ -77,6 +77,7 @@ const zpNavItems = [
         items: [
             { title: "User Management", href: "/zp/admin/users" },
             { title: "GP-MRF Mapping", href: "/zp/admin/mapping" },
+            { title: "Taluk Management", href: "/zp/admin/taluks" },
         ],
     },
 ];

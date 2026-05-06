@@ -149,6 +149,15 @@ class ApiService {
             body: JSON.stringify(data),
         });
     }
+    async getTaluks() {
+        return this.request("/zp/taluks");
+    }
+    async createTaluk(data) {
+        return this.request("/zp/taluks", {
+            method: "POST",
+            body: JSON.stringify(data),
+        });
+    }
     async getDashboardMetrics() {
         return this.request("/zp/dashboard");
     }

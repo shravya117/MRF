@@ -98,7 +98,7 @@ export default function LoginPage() {
               <div className="grid gap-1 text-xs text-muted-foreground">
                 <p><span className="text-foreground font-mono">gp_user</span> - Grama Panchayat</p>
                 <p><span className="text-foreground font-mono">mrf_user</span> - MRF Operator</p>
-                <p><span className="text-foreground font-mono">zp_admin</span> - Zilla Panchayat</p>
+                <p><span className="text-foreground font-mono">zp</span> - Zilla Panchayat</p>
                 <p className="mt-1">Password: <span className="text-foreground font-mono">password123</span></p>
               </div>
             </div>

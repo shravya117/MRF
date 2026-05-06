@@ -21,6 +21,7 @@ function getBreadcrumbs(pathname) {
         supervisors: "Supervisors",
         vehicles: "Vehicles",
         "waste-entry": "Waste Entry",
+        taluks: "Taluks",
         requests: "Requests",
         scheduling: "Scheduling",
         received: "Waste Received",

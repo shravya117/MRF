@@ -19,9 +19,9 @@ function BreadcrumbPage({ className, ...props }) {
     return (<span data-slot="breadcrumb-page" role="link" aria-disabled="true" aria-current="page" className={cn('text-foreground font-normal', className)} {...props}/>);
 }
 function BreadcrumbSeparator({ children, className, ...props }) {
-    return (<li data-slot="breadcrumb-separator" role="presentation" aria-hidden="true" className={cn('[&>svg]:size-3.5', className)} {...props}>
+    return (<span data-slot="breadcrumb-separator" role="presentation" aria-hidden="true" className={cn('inline-flex items-center [&>svg]:size-3.5', className)} {...props}>
       {children ?? <ChevronRight />}
-    </li>);
+    </span>);
 }
 function BreadcrumbEllipsis({ className, ...props }) {
     return (<span data-slot="breadcrumb-ellipsis" role="presentation" aria-hidden="true" className={cn('flex size-9 items-center justify-center', className)} {...props}>

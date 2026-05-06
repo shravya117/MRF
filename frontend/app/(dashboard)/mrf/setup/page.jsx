@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -10,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { FieldGroup, Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { useDataStore } from "@/lib/store";
+import { useAuthStore, useDataStore } from "@/lib/store";
 const mrfSetupSchema = z.object({
     talukId: z.string().min(1, "Please select a taluk"),
     mrfName: z.string().min(2, "MRF name must be at least 2 characters"),
@@ -19,8 +20,9 @@ const mrfSetupSchema = z.object({
     contact: z.string().min(10, "Please enter a valid contact number"),
 });
 export default function MRFSetupPage() {
-    const { mrfSetup, setMRFSetup, taluks } = useDataStore();
-    const { register, handleSubmit, setValue, formState: { errors, isSubmitting }, } = useForm({
+    const { user } = useAuthStore();
+    const { mrfSetup, setMRFSetup, taluks, fetchTaluks, zpSetup } = useDataStore();
+    const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(mrfSetupSchema),
         defaultValues: mrfSetup ? {
             talukId: mrfSetup.talukId,
@@ -30,12 +32,30 @@ export default function MRFSetupPage() {
             contact: mrfSetup.contact,
         } : undefined,
     });
+    const selectedTalukId = watch("talukId");
+    useEffect(() => {
+        if (taluks.length === 0) {
+            fetchTaluks().catch(() => null);
+        }
+    }, [taluks.length, fetchTaluks]);
+    useEffect(() => {
+        if (mrfSetup) {
+            setValue("talukId", mrfSetup.talukId);
+            setValue("mrfName", mrfSetup.mrfName);
+            setValue("operatorName", mrfSetup.operatorName);
+            setValue("manpower", mrfSetup.manpower);
+            setValue("contact", mrfSetup.contact);
+        }
+        else if (!selectedTalukId && user?.talukId) {
+            setValue("talukId", user.talukId);
+        }
+    }, [mrfSetup, user?.talukId, selectedTalukId, setValue]);
     const onSubmit = async (data) => {
         await new Promise((resolve) => setTimeout(resolve, 1000));
         setMRFSetup({
             id: `mrf-${Date.now()}`,
             talukId: data.talukId,
-            zpId: "zp-001",
+            zpId: zpSetup?.id || null,
             mrfName: data.mrfName,
             operatorName: data.operatorName,
             manpower: data.manpower,
@@ -85,7 +105,7 @@ export default function MRFSetupPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="talukId">Taluk</FieldLabel>
-                  <Select defaultValue={mrfSetup?.talukId} onValueChange={(value) => setValue("talukId", value)} disabled={isLocked}>
+                  <Select value={selectedTalukId} onValueChange={(value) => setValue("talukId", value)} disabled={isLocked}>
                     <SelectTrigger className="bg-background">
                       <SelectValue placeholder="Select taluk"/>
                     </SelectTrigger>

@@ -1,59 +1,72 @@
 "use client";
 import { Home, Users, Truck, Building2, Droplets, Leaf, Trash } from "lucide-react";
+import { useEffect } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useDataStore } from "@/lib/store";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, } from "recharts";
 export default function ZPDashboard() {
-    const { zpSetup, taluks, users, dailyWasteEntries, financialEntries, gpSetup, mrfSetup } = useDataStore();
-    // Calculate aggregate metrics
-    const totalHouseholds = gpSetup?.households || 2450;
-    const totalShops = gpSetup?.shops || 180;
-    const totalInstitutions = gpSetup?.institutions || 45;
-    const totalVehicles = 12; // Mock data
-    const totalWetWaste = dailyWasteEntries.reduce((acc, e) => acc + e.wetWaste, 0) || 15600;
-    const totalDryWaste = dailyWasteEntries.reduce((acc, e) => acc + e.dryWaste, 0) || 8200;
-    const totalSanitaryWaste = dailyWasteEntries.reduce((acc, e) => acc + e.sanitaryWaste, 0) || 2100;
-    const totalPlasticSold = financialEntries.reduce((acc, f) => acc + f.plasticSold, 0) || 4200;
-    const totalRDF = financialEntries.reduce((acc, f) => acc + f.rdf, 0) || 3100;
-    const totalRoadUsage = financialEntries.reduce((acc, f) => acc + f.roadUsage, 0) || 1800;
-    const totalRevenue = financialEntries.reduce((acc, f) => acc + f.totalRevenue, 0) || 285000;
-    const totalProfitLoss = financialEntries.reduce((acc, f) => acc + f.profitLoss, 0) || 125000;
+    const { zpSetup, taluks, dashboardMetrics, fetchDashboardMetrics } = useDataStore();
+    useEffect(() => {
+        if (!dashboardMetrics) {
+            fetchDashboardMetrics().catch(() => null);
+        }
+    }, [dashboardMetrics, fetchDashboardMetrics]);
+    const metrics = dashboardMetrics || {
+        totalTaluks: taluks.length,
+        totalGPs: 0,
+        totalHouseholds: 0,
+        totalShops: 0,
+        totalInstitutions: 0,
+        totalVehicles: 0,
+        totalSwmSheds: 0,
+        totalWetWaste: 0,
+        totalDryWaste: 0,
+        totalSanitaryWaste: 0,
+        totalPlasticSold: 0,
+        totalPlasticSentToRDF: 0,
+        totalPlasticSentForRoad: 0,
+        totalOtherWaste: 0,
+        totalOtherNonBiodegradableWaste: 0,
+        totalWasteHandled: 0,
+        totalRevenue: 0,
+        totalProfitLoss: 0,
+    };
     const stats = [
         {
             title: "Total Taluks",
-            value: taluks.length,
+            value: metrics.totalTaluks,
             icon: Building2,
             color: "text-chart-1",
             bgColor: "bg-chart-1/10",
         },
         {
             title: "Total GPs",
-            value: 15,
+            value: metrics.totalGPs,
             icon: Home,
             color: "text-chart-2",
             bgColor: "bg-chart-2/10",
         },
         {
             title: "Households",
-            value: totalHouseholds.toLocaleString(),
+            value: metrics.totalHouseholds.toLocaleString(),
             icon: Users,
             color: "text-chart-3",
             bgColor: "bg-chart-3/10",
         },
         {
             title: "Vehicles",
-            value: totalVehicles,
+            value: metrics.totalVehicles,
             icon: Truck,
             color: "text-chart-4",
             bgColor: "bg-chart-4/10",
         },
     ];
     const wasteData = [
-        { name: "Wet Waste", value: totalWetWaste, color: "hsl(var(--chart-1))" },
-        { name: "Dry Waste", value: totalDryWaste, color: "hsl(var(--chart-2))" },
-        { name: "Sanitary Waste", value: totalSanitaryWaste, color: "hsl(var(--chart-3))" },
+        { name: "Wet Waste", value: metrics.totalWetWaste, color: "hsl(var(--chart-1))" },
+        { name: "Dry Waste", value: metrics.totalDryWaste, color: "hsl(var(--chart-2))" },
+        { name: "Sanitary Waste", value: metrics.totalSanitaryWaste, color: "hsl(var(--chart-3))" },
     ];
     const monthlyData = [
         { month: "Jan", revenue: 45000, expenses: 32000 },
@@ -110,7 +123,7 @@ export default function ZPDashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalWetWaste.toLocaleString()} kg</div>
+            <div className="text-2xl font-bold">{metrics.totalWetWaste.toLocaleString()} kg</div>
           </CardContent>
         </Card>
         <Card className="border-border/50">
@@ -121,7 +134,7 @@ export default function ZPDashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalDryWaste.toLocaleString()} kg</div>
+            <div className="text-2xl font-bold">{metrics.totalDryWaste.toLocaleString()} kg</div>
           </CardContent>
         </Card>
         <Card className="border-border/50">
@@ -132,7 +145,7 @@ export default function ZPDashboard() {
             </div>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalSanitaryWaste.toLocaleString()} kg</div>
+            <div className="text-2xl font-bold">{metrics.totalSanitaryWaste.toLocaleString()} kg</div>
           </CardContent>
         </Card>
       </div>
@@ -194,7 +207,7 @@ export default function ZPDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Plastic Sold</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalPlasticSold.toLocaleString()} kg</div>
+            <div className="text-2xl font-bold">{metrics.totalPlasticSold.toLocaleString()} kg</div>
           </CardContent>
         </Card>
         <Card className="border-border/50">
@@ -202,7 +215,7 @@ export default function ZPDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">RDF</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{totalRDF.toLocaleString()} kg</div>
+            <div className="text-2xl font-bold">{metrics.totalPlasticSentToRDF.toLocaleString()} kg</div>
           </CardContent>
         </Card>
         <Card className="border-border/50">
@@ -210,7 +223,7 @@ export default function ZPDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Total Revenue</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">₹{totalRevenue.toLocaleString()}</div>
+            <div className="text-2xl font-bold">₹{metrics.totalRevenue.toLocaleString()}</div>
           </CardContent>
         </Card>
         <Card className="border-border/50">
@@ -218,8 +231,8 @@ export default function ZPDashboard() {
             <CardTitle className="text-sm font-medium text-muted-foreground">Profit/Loss</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className={`text-2xl font-bold ${totalProfitLoss >= 0 ? "text-accent" : "text-destructive"}`}>
-              {totalProfitLoss >= 0 ? "+" : ""}₹{totalProfitLoss.toLocaleString()}
+            <div className={`text-2xl font-bold ${metrics.totalProfitLoss >= 0 ? "text-accent" : "text-destructive"}`}>
+              {metrics.totalProfitLoss >= 0 ? "+" : ""}₹{metrics.totalProfitLoss.toLocaleString()}
             </div>
           </CardContent>
         </Card>

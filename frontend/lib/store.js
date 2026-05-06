@@ -10,7 +10,9 @@ export const useAuthStore = create()(persist((set) => ({
         try {
             const result = await api.login(username, password);
             if (result?.user) {
+                useDataStore.getState()?.reset?.();
                 set({ user: result.user, isAuthenticated: true, isLoading: false });
+                useDataStore.getState()?.fetchTaluks?.().catch(() => null);
                 return true;
             }
             set({ isLoading: false });
@@ -40,6 +42,7 @@ export const useAuthStore = create()(persist((set) => ({
     },
     logout: () => {
         set({ user: null, isAuthenticated: false });
+        useDataStore.getState()?.reset?.();
     },
 }), {
     name: "wms-auth",
@@ -119,8 +122,9 @@ export const useDataStore = create()(persist((set) => ({
     zpSetup: null,
     users: [],
     gpMrfMappings: [],
-    taluks: mockTaluks,
+    taluks: [],
     complaints: mockComplaints,
+    dashboardMetrics: null,
     // GP Actions
     setGPSetup: (setup) => {
         api.saveGPSetup(setup).catch(() => null);
@@ -203,13 +207,89 @@ export const useDataStore = create()(persist((set) => ({
         api.saveZPSetup(setup).catch(() => null);
         set({ zpSetup: setup });
     },
-    addUser: (user) => {
-        api.createUser(user).catch(() => null);
-        set((state) => ({ users: [...state.users, user] }));
+    reset: () => {
+        set({
+            gpSetup: null,
+            supervisors: [],
+            gpVehicles: [],
+            dailyWasteEntries: [],
+            wasteRequests: mockWasteRequests.filter((r) => r.gpId === "gp-001"),
+            mrfSetup: null,
+            mrfVehicles: [],
+            incomingRequests: mockWasteRequests,
+            wasteReceived: [],
+            financialEntries: [],
+            zpSetup: null,
+            users: [],
+            gpMrfMappings: [],
+            taluks: [],
+            complaints: mockComplaints,
+            dashboardMetrics: null,
+        });
     },
-    deleteUser: (id) => {
-        api.deleteUser(id).catch(() => null);
-        set((state) => ({ users: state.users.filter((u) => u.id !== id) }));
+    fetchUsers: async () => {
+        try {
+            const result = await api.getUsers();
+            set({ users: result || [] });
+            return result || [];
+        }
+        catch (error) {
+            return [];
+        }
+    },
+    createUser: async (user) => {
+        try {
+            const result = await api.createUser(user);
+            if (result) {
+                set((state) => ({ users: [result, ...state.users] }));
+            }
+            return result;
+        }
+        catch (error) {
+            return null;
+        }
+    },
+    deleteUser: async (id) => {
+        try {
+            await api.deleteUser(id);
+            set((state) => ({ users: state.users.filter((u) => u.id !== id) }));
+            return true;
+        }
+        catch (error) {
+            return false;
+        }
+    },
+    fetchTaluks: async () => {
+        try {
+            const result = await api.getTaluks();
+            set({ taluks: result || [] });
+            return result || [];
+        }
+        catch (error) {
+            return [];
+        }
+    },
+    createTaluk: async (taluk) => {
+        try {
+            const result = await api.createTaluk(taluk);
+            if (result) {
+                set((state) => ({ taluks: [result, ...state.taluks] }));
+            }
+            return result;
+        }
+        catch (error) {
+            return null;
+        }
+    },
+    fetchDashboardMetrics: async () => {
+        try {
+            const result = await api.getDashboardMetrics();
+            set({ dashboardMetrics: result });
+            return result;
+        }
+        catch (error) {
+            return null;
+        }
     },
     addGPMRFMapping: (mapping) => {
         api.createGPMRFMapping(mapping).catch(() => null);

@@ -22,7 +22,7 @@ router.post(
     const row = {
       id: payload.id || `mrf-${Date.now()}`,
       taluk_id: payload.talukId,
-      zp_id: payload.zpId,
+      zp_id: payload.zpId || null,
       mrf_name: payload.mrfName,
       operator_name: payload.operatorName,
       manpower: payload.manpower ?? 0,
