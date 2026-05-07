@@ -2,6 +2,7 @@ const express = require("express");
 const { supabase } = require("../config/supabase");
 const { asyncHandler } = require("../utils/async-handler");
 const { ok, fail } = require("../utils/http");
+const { updateUserById } = require("../utils/user-repo");
 
 const router = express.Router();
 
@@ -19,6 +20,50 @@ router.post(
   "/setup",
   asyncHandler(async (req, res) => {
     const payload = req.body || {};
+
+    // Check if GP name already exists in the same taluk
+    const { data: matchingGPs, error: checkError } = await supabase
+      .from("gps")
+      .select("id", { count: "exact" })
+      .eq("taluk_id", payload.talukId)
+      .eq("gp_name", payload.gpName)
+      .neq("id", payload.id || "")
+      .limit(1);
+
+    if (checkError) return fail(res, checkError.message, 500);
+    if (matchingGPs && matchingGPs.length > 0) {
+      return fail(res, "GP name already exists in this taluk", 400);
+    }
+
+    // Prevent one GP user from creating more than one GP setup
+    if (payload.createdByUserId) {
+      const { data: existingUserGPs, error: userGPError } = await supabase
+        .from("gps")
+        .select("id", { count: "exact" })
+        .eq("created_by_user_id", payload.createdByUserId)
+        .neq("id", payload.id || "")
+        .limit(1);
+
+      if (userGPError) return fail(res, userGPError.message, 500);
+      if (existingUserGPs && existingUserGPs.length > 0) {
+        return fail(res, "This user already has a GP setup", 400);
+      }
+    }
+
+    // Prevent editing a completed GP setup
+    if (payload.id) {
+      const { data: existingGP, error: existingError } = await supabase
+        .from("gps")
+        .select("id, is_complete")
+        .eq("id", payload.id)
+        .maybeSingle();
+
+      if (existingError) return fail(res, existingError.message, 500);
+      if (existingGP?.is_complete && existingGP.id === payload.id) {
+        return fail(res, "GP setup has already been completed and cannot be edited", 400);
+      }
+    }
+
     const row = {
       id: payload.id || `gp-${Date.now()}`,
       taluk_id: payload.talukId,
@@ -28,6 +73,7 @@ router.post(
       shops: payload.shops ?? 0,
       institutions: payload.institutions ?? 0,
       pdo_contact: payload.pdoContact,
+      created_by_user_id: payload.createdByUserId || null,
       is_complete: !!payload.isComplete,
       created_at: payload.createdAt || new Date().toISOString(),
     };
@@ -36,10 +82,33 @@ router.post(
       .from("gps")
       .upsert(row, { onConflict: "id" })
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) return fail(res, error.message, 500);
+    if (!data) return fail(res, "Failed to save GP setup", 500);
+
+    if (payload.createdByUserId) {
+      await updateUserById(payload.createdByUserId, {
+        gpId: data.id,
+        talukId: data.taluk_id,
+      }).catch(() => null);
+    }
+
     return ok(res, data, 201);
+  })
+);
+
+router.get(
+  "/user/:userId/setup",
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const { data, error } = await supabase
+      .from("gps")
+      .select("*")
+      .eq("created_by_user_id", userId)
+      .maybeSingle();
+    if (error) return fail(res, error.message, 500);
+    return ok(res, data);
   })
 );
 
@@ -103,14 +172,86 @@ router.post(
   })
 );
 
+router.get(
+  "/:gpId/supervisors",
+  asyncHandler(async (req, res) => {
+    const { gpId } = req.params;
+    const { data, error } = await supabase
+      .from("supervisors")
+      .select("*")
+      .eq("gp_id", gpId)
+      .order("created_at", { ascending: false });
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, data || []);
+  })
+);
+
+router.patch(
+  "/supervisors/:supervisorId",
+  asyncHandler(async (req, res) => {
+    const { supervisorId } = req.params;
+    const payload = req.body || {};
+
+    const updates = {
+      name: payload.name,
+      contact: payload.contact,
+    };
+
+    const { data, error } = await supabase
+      .from("supervisors")
+      .update(updates)
+      .eq("id", supervisorId)
+      .select("*")
+      .maybeSingle();
+
+    if (error) return fail(res, error.message, 500);
+    if (!data) return fail(res, "Supervisor not found", 404);
+    return ok(res, data);
+  })
+);
+
+router.delete(
+  "/supervisors/:supervisorId",
+  asyncHandler(async (req, res) => {
+    const { supervisorId } = req.params;
+    const { error } = await supabase
+      .from("supervisors")
+      .delete()
+      .eq("id", supervisorId);
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, { id: supervisorId });
+  })
+);
+
 router.post(
   "/vehicles",
   asyncHandler(async (req, res) => {
     const payload = req.body || {};
+    const registrationNumber = String(payload.registrationNumber || "").trim().toUpperCase();
+
+    if (!registrationNumber) {
+      return fail(res, "Registration number is required", 400);
+    }
+
+    const { data: duplicateVehicle, error: duplicateError } = await supabase
+      .from("vehicles")
+      .select("id")
+      .eq("gp_id", payload.gpId || payload.assignedTo)
+      .eq("registration_number", registrationNumber)
+      .limit(1)
+      .maybeSingle();
+
+    if (duplicateError) return fail(res, duplicateError.message, 500);
+    if (duplicateVehicle) {
+      return fail(res, "Vehicle registration number must be unique within this GP", 400);
+    }
+
     const row = {
       id: payload.id || `v-${Date.now()}`,
       uuid: payload.uuid,
-      registration_number: payload.registrationNumber,
+      registration_number: registrationNumber,
       vehicle_type: payload.vehicleType,
       condition: payload.condition,
       gp_id: payload.gpId || payload.assignedTo,
@@ -122,6 +263,87 @@ router.post(
 
     if (error) return fail(res, error.message, 500);
     return ok(res, data, 201);
+  })
+);
+
+router.patch(
+  "/vehicles/:vehicleId",
+  asyncHandler(async (req, res) => {
+    const { vehicleId } = req.params;
+    const payload = req.body || {};
+    const registrationNumber = payload.registrationNumber !== undefined
+      ? String(payload.registrationNumber || "").trim().toUpperCase()
+      : undefined;
+
+    const { data: existingVehicle, error: fetchError } = await supabase
+      .from("vehicles")
+      .select("id, gp_id, registration_number")
+      .eq("id", vehicleId)
+      .maybeSingle();
+
+    if (fetchError) return fail(res, fetchError.message, 500);
+    if (!existingVehicle) return fail(res, "Vehicle not found", 404);
+
+    if (registrationNumber && registrationNumber !== existingVehicle.registration_number) {
+      const { data: duplicateVehicle, error: duplicateError } = await supabase
+        .from("vehicles")
+        .select("id")
+        .eq("gp_id", existingVehicle.gp_id)
+        .eq("registration_number", registrationNumber)
+        .neq("id", vehicleId)
+        .limit(1)
+        .maybeSingle();
+
+      if (duplicateError) return fail(res, duplicateError.message, 500);
+      if (duplicateVehicle) {
+        return fail(res, "Vehicle registration number must be unique within this GP", 400);
+      }
+    }
+
+    const updates = {};
+    if (registrationNumber !== undefined) updates.registration_number = registrationNumber;
+    if (payload.vehicleType !== undefined) updates.vehicle_type = payload.vehicleType;
+    if (payload.condition !== undefined) updates.condition = payload.condition;
+
+    const { data, error } = await supabase
+      .from("vehicles")
+      .update(updates)
+      .eq("id", vehicleId)
+      .select("*")
+      .maybeSingle();
+
+    if (error) return fail(res, error.message, 500);
+    if (!data) return fail(res, "Vehicle not found", 404);
+    return ok(res, data);
+  })
+);
+
+router.delete(
+  "/vehicles/:vehicleId",
+  asyncHandler(async (req, res) => {
+    const { vehicleId } = req.params;
+    const { error } = await supabase
+      .from("vehicles")
+      .delete()
+      .eq("id", vehicleId);
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, { id: vehicleId });
+  })
+);
+
+router.get(
+  "/:gpId/vehicles",
+  asyncHandler(async (req, res) => {
+    const { gpId } = req.params;
+    const { data, error } = await supabase
+      .from("vehicles")
+      .select("*")
+      .eq("gp_id", gpId)
+      .order("created_at", { ascending: false });
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, data || []);
   })
 );
 
@@ -146,6 +368,35 @@ router.post(
 
     if (error) return fail(res, error.message, 500);
     return ok(res, data, 201);
+  })
+);
+
+router.get(
+  "/:gpId/requests",
+  asyncHandler(async (req, res) => {
+    const { gpId } = req.params;
+    const { data, error } = await supabase
+      .from("waste_requests")
+      .select("*")
+      .eq("gp_id", gpId)
+      .order("created_at", { ascending: false });
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, data || []);
+  })
+);
+
+router.delete(
+  "/requests/:requestId",
+  asyncHandler(async (req, res) => {
+    const { requestId } = req.params;
+    const { error } = await supabase
+      .from("waste_requests")
+      .delete()
+      .eq("id", requestId);
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, { id: requestId });
   })
 );
 

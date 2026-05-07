@@ -21,7 +21,7 @@ const mrfSetupSchema = z.object({
 });
 export default function MRFSetupPage() {
     const { user } = useAuthStore();
-    const { mrfSetup, setMRFSetup, taluks, fetchTaluks, zpSetup } = useDataStore();
+    const { mrfSetup, setMRFSetup, fetchMRFSetupByUser, taluks, fetchTaluks, zpSetup } = useDataStore();
     const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(mrfSetupSchema),
         defaultValues: mrfSetup ? {
@@ -33,6 +33,14 @@ export default function MRFSetupPage() {
         } : undefined,
     });
     const selectedTalukId = watch("talukId");
+    
+    // Fetch MRF setup on mount if user exists
+    useEffect(() => {
+        if (user?.id && !mrfSetup) {
+            fetchMRFSetupByUser(user.id).catch(() => null);
+        }
+    }, [user?.id, mrfSetup, fetchMRFSetupByUser]);
+    
     useEffect(() => {
         if (taluks.length === 0) {
             fetchTaluks().catch(() => null);
@@ -52,8 +60,17 @@ export default function MRFSetupPage() {
     }, [mrfSetup, user?.talukId, selectedTalukId, setValue]);
     const onSubmit = async (data) => {
         await new Promise((resolve) => setTimeout(resolve, 1000));
-        setMRFSetup({
-            id: `mrf-${Date.now()}`,
+        const selectedTaluk = taluks.find((t) => t.id === data.talukId);
+        console.log("Available taluks:", taluks);
+        console.log("Selected taluk ID:", data.talukId);
+        console.log("Found taluk:", selectedTaluk);
+        if (!selectedTaluk) {
+            toast.error(`Taluk with ID "${data.talukId}" not found in database`);
+            return;
+        }
+        const mrfSetupData = {
+            id: mrfSetup?.id || `mrf-${Date.now()}`,
+            userId: user?.id,
             talukId: data.talukId,
             zpId: zpSetup?.id || null,
             mrfName: data.mrfName,
@@ -61,9 +78,15 @@ export default function MRFSetupPage() {
             manpower: data.manpower,
             contact: data.contact,
             isComplete: true,
-            createdAt: new Date().toISOString(),
-        });
-        toast.success("MRF setup completed successfully!");
+            createdAt: mrfSetup?.createdAt || new Date().toISOString(),
+        };
+        console.log("Submitting MRF setup:", mrfSetupData);
+        const success = await setMRFSetup(mrfSetupData);
+        if (success) {
+            toast.success("MRF setup completed successfully!");
+        } else {
+            toast.error("Failed to save MRF setup to database. Check console for details.");
+        }
     };
     const isLocked = mrfSetup?.isComplete;
     return (<div className="max-w-2xl mx-auto space-y-6">
@@ -86,7 +109,7 @@ export default function MRFSetupPage() {
             <div>
               <p className="font-medium text-primary">Setup Complete</p>
               <p className="text-sm text-muted-foreground">
-                The MRF setup has been completed and is now read-only
+                The MRF setup has been completed and is now read-only. Your facility details are saved and immutable.
               </p>
             </div>
           </CardContent>
@@ -96,7 +119,9 @@ export default function MRFSetupPage() {
         <CardHeader>
           <CardTitle>MRF Information</CardTitle>
           <CardDescription>
-            Enter the basic details of your Material Recovery Facility
+            {isLocked 
+              ? "View your Material Recovery Facility details"
+              : "Enter the basic details of your Material Recovery Facility"}
           </CardDescription>
         </CardHeader>
         <CardContent>

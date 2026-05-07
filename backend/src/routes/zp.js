@@ -2,7 +2,7 @@ const express = require("express");
 const { supabase } = require("../config/supabase");
 const { asyncHandler } = require("../utils/async-handler");
 const { ok, fail } = require("../utils/http");
-const { listUsers, createUser, deleteUserById } = require("../utils/user-repo");
+const { listUsers, createUser, deleteUserById, updateUserById } = require("../utils/user-repo");
 
 function isMissingTableError(error) {
   if (!error) return false;
@@ -124,6 +124,21 @@ router.post(
 
     if (error) return fail(res, error.message, 500);
     return ok(res, data, 201);
+  })
+);
+
+router.patch(
+  "/users/:userId",
+  asyncHandler(async (req, res) => {
+    const { userId } = req.params;
+    const payload = req.body || {};
+    const { data, error } = await updateUserById(userId, {
+      talukId: payload.talukId,
+      gpId: payload.gpId,
+      mrfId: payload.mrfId,
+    });
+    if (error) return fail(res, error.message, 500);
+    return ok(res, data, 200);
   })
 );
 

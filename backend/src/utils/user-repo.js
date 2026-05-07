@@ -122,10 +122,29 @@ async function deleteUserById(userId) {
   return { error, table };
 }
 
+async function updateUserById(userId, updates) {
+  const table = await resolveUserTable();
+  const payload = {};
+
+  if (updates.talukId !== undefined) payload.taluk_id = updates.talukId;
+  if (updates.gpId !== undefined) payload.gp_id = updates.gpId;
+  if (updates.mrfId !== undefined) payload.mrf_id = updates.mrfId;
+
+  const { data, error } = await supabase
+    .from(table)
+    .update(payload)
+    .eq("id", userId)
+    .select("id, username, role, taluk_id, gp_id, mrf_id, created_at")
+    .single();
+
+  return { data: mapUserRow(data), error, table };
+}
+
 module.exports = {
   findByUsername,
   createUser,
   listUsers,
   deleteUserById,
+  updateUserById,
   verifyPassword,
 };

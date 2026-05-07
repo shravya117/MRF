@@ -22,7 +22,7 @@ const gpSetupSchema = z.object({
 });
 export default function GPSetupPage() {
     const { user } = useAuthStore();
-    const { gpSetup, setGPSetup, taluks, fetchTaluks } = useDataStore();
+    const { gpSetup, setGPSetup, updateUser, fetchGPSetup, fetchGPSetupByUser, taluks, fetchTaluks } = useDataStore();
     const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(gpSetupSchema),
         defaultValues: gpSetup ? {
@@ -35,11 +35,23 @@ export default function GPSetupPage() {
         } : undefined,
     });
     const selectedTalukId = watch("talukId");
+    const fixedTalukId = user?.role === "gp" ? user?.talukId : null;
+    const talukOptions = fixedTalukId ? taluks.filter((t) => t.id === fixedTalukId) : taluks;
     useEffect(() => {
         if (taluks.length === 0) {
             fetchTaluks().catch(() => null);
         }
     }, [taluks.length, fetchTaluks]);
+    useEffect(() => {
+        if (!gpSetup && user?.role === 'gp') {
+            if (user?.gpId) {
+                fetchGPSetup(user.gpId).catch(() => null);
+            }
+            else if (user?.id) {
+                fetchGPSetupByUser(user.id).catch(() => null);
+            }
+        }
+    }, [gpSetup, user?.gpId, user?.id, user?.role, fetchGPSetup, fetchGPSetupByUser]);
     useEffect(() => {
         if (gpSetup) {
             setValue("talukId", gpSetup.talukId);
@@ -54,21 +66,36 @@ export default function GPSetupPage() {
         }
     }, [gpSetup, user?.talukId, selectedTalukId, setValue]);
     const onSubmit = async (data) => {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const taluk = taluks.find((t) => t.id === data.talukId);
-        setGPSetup({
-            id: `gp-${Date.now()}`,
-            talukId: data.talukId,
-            talukName: taluk?.name || "",
-            gpName: data.gpName,
-            households: data.households,
-            shops: data.shops,
-            institutions: data.institutions,
-            pdoContact: data.pdoContact,
-            isComplete: true,
-            createdAt: new Date().toISOString(),
-        });
-        toast.success("GP setup completed successfully!");
+        try {
+            await new Promise((resolve) => setTimeout(resolve, 1000));
+            const taluk = taluks.find((t) => t.id === data.talukId);
+            const newSetup = {
+                id: user?.gpId || `gp-${Date.now()}`,
+                talukId: data.talukId,
+                talukName: taluk?.name || "",
+                gpName: data.gpName,
+                households: data.households,
+                shops: data.shops,
+                institutions: data.institutions,
+                pdoContact: data.pdoContact,
+                createdByUserId: user?.id || null,
+                isComplete: true,
+                createdAt: new Date().toISOString(),
+            };
+            await setGPSetup(newSetup);
+            if (user?.id && !user?.gpId) {
+                const updated = await updateUser(user.id, {
+                    gpId: newSetup.id,
+                    talukId: newSetup.talukId,
+                });
+                if (updated) {
+                    useAuthStore.setState({ user: { ...user, gpId: newSetup.id, talukId: newSetup.talukId } });
+                }
+            }
+            toast.success("GP setup completed successfully!");
+        } catch (error) {
+            toast.error(error.message || "Failed to save GP setup");
+        }
     };
     const isLocked = gpSetup?.isComplete;
     return (<div className="max-w-2xl mx-auto space-y-6">
@@ -110,12 +137,12 @@ export default function GPSetupPage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <Field>
                   <FieldLabel htmlFor="talukId">Taluk</FieldLabel>
-                  <Select value={selectedTalukId} onValueChange={(value) => setValue("talukId", value)} disabled={isLocked}>
+                  <Select value={selectedTalukId} onValueChange={(value) => setValue("talukId", value)} disabled={isLocked || !!fixedTalukId}>
                     <SelectTrigger className="bg-background">
                       <SelectValue placeholder="Select taluk"/>
                     </SelectTrigger>
                     <SelectContent>
-                      {taluks.map((taluk) => (<SelectItem key={taluk.id} value={taluk.id}>
+                      {talukOptions.map((taluk) => (<SelectItem key={taluk.id} value={taluk.id}>
                           {taluk.name}
                         </SelectItem>))}
                     </SelectContent>

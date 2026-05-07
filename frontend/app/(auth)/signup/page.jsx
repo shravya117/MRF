@@ -17,7 +17,7 @@ const signupSchema = z.object({
     username: z.string().min(3, "Username must be at least 3 characters"),
     password: z.string().min(6, "Password must be at least 6 characters"),
     confirmPassword: z.string(),
-    role: z.enum(["gp", "mrf"]),
+    role: z.enum(["gp", "mrf", "zp"]),
     talukId: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
     message: "Passwords do not match",
@@ -83,11 +83,12 @@ export default function SignupPage() {
                     <SelectContent>
                       <SelectItem value="gp">Grama Panchayat (GP)</SelectItem>
                       <SelectItem value="mrf">MRF Operator</SelectItem>
+                      <SelectItem value="zp">Zilla Panchayat</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
 
-                <Field>
+                {selectedRole !== "zp" && (<Field>
                   <FieldLabel htmlFor="talukId">Assign to Taluk</FieldLabel>
                   <Select onValueChange={(value) => setValue("talukId", value)}>
                     <SelectTrigger className="bg-background">
@@ -99,7 +100,7 @@ export default function SignupPage() {
                         </SelectItem>))}
                     </SelectContent>
                   </Select>
-                </Field>
+                </Field>)}
 
                 <Field>
                   <FieldLabel htmlFor="username">Username</FieldLabel>

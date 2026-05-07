@@ -1,5 +1,5 @@
-// Centralized API service layer
-// In production, these would make actual fetch/axios calls to your backend
+// // Centralized API service layer
+// // In production, these would make actual fetch/axios calls to your backend
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api";
 class ApiService {
     async request(endpoint, options = {}) {
@@ -49,6 +49,9 @@ class ApiService {
     async getGPSetup(gpId) {
         return this.request(`/gp/${gpId}/setup`);
     }
+    async getGPSetupByUser(userId) {
+        return this.request(`/gp/user/${userId}/setup`);
+    }
     async saveGPSetup(data) {
         return this.request("/gp/setup", {
             method: "POST",
@@ -70,11 +73,39 @@ class ApiService {
             body: JSON.stringify(data),
         });
     }
+    async getSupervisors(gpId) {
+        return this.request(`/gp/${gpId}/supervisors`);
+    }
+    async updateSupervisor(supervisorId, data) {
+        return this.request(`/gp/supervisors/${supervisorId}`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        });
+    }
+    async deleteSupervisor(supervisorId) {
+        return this.request(`/gp/supervisors/${supervisorId}`, {
+            method: "DELETE",
+        });
+    }
     async saveGPVehicle(data) {
         return this.request("/gp/vehicles", {
             method: "POST",
             body: JSON.stringify(data),
         });
+    }
+    async updateGPVehicle(vehicleId, data) {
+        return this.request(`/gp/vehicles/${vehicleId}`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        });
+    }
+    async deleteGPVehicle(vehicleId) {
+        return this.request(`/gp/vehicles/${vehicleId}`, {
+            method: "DELETE",
+        });
+    }
+    async getGPVehicles(gpId) {
+        return this.request(`/gp/${gpId}/vehicles`);
     }
     async createWasteRequest(data) {
         return this.request("/gp/requests", {
@@ -82,9 +113,20 @@ class ApiService {
             body: JSON.stringify(data),
         });
     }
+    async getGPWasteRequests(gpId) {
+        return this.request(`/gp/${gpId}/requests`);
+    }
+    async deleteWasteRequest(requestId) {
+        return this.request(`/gp/requests/${requestId}`, {
+            method: "DELETE",
+        });
+    }
     // MRF endpoints
     async getMRFSetup(mrfId) {
         return this.request(`/mrf/${mrfId}/setup`);
+    }
+    async getMRFSetupByUser(userId) {
+        return this.request(`/mrf/user/${userId}/setup`);
     }
     async saveMRFSetup(data) {
         return this.request("/mrf/setup", {
@@ -105,6 +147,20 @@ class ApiService {
         return this.request("/mrf/vehicles", {
             method: "POST",
             body: JSON.stringify(data),
+        });
+    }
+    async getMRFVehicles(mrfId) {
+        return this.request(`/mrf/${mrfId}/vehicles`);
+    }
+    async updateMRFVehicle(vehicleId, data) {
+        return this.request(`/mrf/vehicles/${vehicleId}`, {
+            method: "PATCH",
+            body: JSON.stringify(data),
+        });
+    }
+    async deleteMRFVehicle(vehicleId) {
+        return this.request(`/mrf/vehicles/${vehicleId}`, {
+            method: "DELETE",
         });
     }
     async saveWasteReceived(data) {
@@ -135,6 +191,12 @@ class ApiService {
     async createUser(data) {
         return this.request("/zp/users", {
             method: "POST",
+            body: JSON.stringify(data),
+        });
+    }
+    async updateUser(userId, data) {
+        return this.request(`/zp/users/${userId}`, {
+            method: "PATCH",
             body: JSON.stringify(data),
         });
     }
@@ -177,5 +239,14 @@ class ApiService {
             body: JSON.stringify({ status }),
         });
     }
+    async deleteComplaint(complaintId) {
+        return this.request(`/complaints/${complaintId}`, {
+            method: "DELETE",
+        });
+    }
 }
 export const api = new ApiService();
+
+
+
+

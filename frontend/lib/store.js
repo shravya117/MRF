@@ -1,6 +1,105 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { api } from "./api";
+
+function normalizeGPSetup(gp) {
+    if (!gp) return null;
+    return {
+        id: gp.id,
+        talukId: gp.taluk_id || gp.talukId,
+        talukName: gp.taluk_name || gp.talukName,
+        gpName: gp.gp_name || gp.gpName,
+        households: gp.households ?? 0,
+        shops: gp.shops ?? 0,
+        institutions: gp.institutions ?? 0,
+        pdoContact: gp.pdo_contact || gp.pdoContact || "",
+        isComplete: gp.is_complete ?? gp.isComplete ?? false,
+        createdAt: gp.created_at || gp.createdAt,
+        createdByUserId: gp.created_by_user_id || gp.createdByUserId || null,
+    };
+}
+
+function normalizeSupervisor(supervisor) {
+    if (!supervisor) return null;
+    return {
+        ...supervisor,
+        gpId: supervisor.gp_id || supervisor.gpId || null,
+        mrfId: supervisor.mrf_id || supervisor.mrfId || null,
+        createdAt: supervisor.created_at || supervisor.createdAt || new Date().toISOString(),
+    };
+}
+
+function normalizeVehicle(vehicle) {
+    if (!vehicle) return null;
+    return {
+        id: vehicle.id,
+        gpId: vehicle.gp_id || vehicle.gpId || vehicle.assignedTo || null,
+        mrfId: vehicle.mrf_id || vehicle.mrfId || null,
+        registrationNumber: String(vehicle.registration_number || vehicle.registrationNumber || "").toUpperCase(),
+        vehicleType: vehicle.vehicle_type || vehicle.vehicleType || "truck",
+        condition: vehicle.condition || "good",
+        createdAt: vehicle.created_at || vehicle.createdAt || new Date().toISOString(),
+    };
+}
+
+function normalizeDailyWasteEntry(entry) {
+    if (!entry) return null;
+    return {
+        ...entry,
+        gpId: entry.gp_id || entry.gpId || null,
+        householdsCovered: entry.households_covered ?? entry.householdsCovered ?? 0,
+        shopsCovered: entry.shops_covered ?? entry.shopsCovered ?? 0,
+        wetWaste: entry.wet_waste ?? entry.wetWaste ?? 0,
+        dryWaste: entry.dry_waste ?? entry.dryWaste ?? 0,
+        sanitaryWaste: entry.sanitary_waste ?? entry.sanitaryWaste ?? 0,
+        storedWaste: entry.stored_waste ?? entry.storedWaste ?? 0,
+        dispatchedWaste: entry.dispatched_waste ?? entry.dispatchedWaste ?? 0,
+        createdAt: entry.created_at || entry.createdAt || new Date().toISOString(),
+    };
+}
+
+function normalizeWasteRequest(request) {
+    if (!request) return null;
+    return {
+        ...request,
+        gpId: request.gp_id || request.gpId || null,
+        gpName: request.gp_name || request.gpName || "",
+        mrfId: request.mrf_id || request.mrfId || null,
+        scheduledDate: request.scheduled_date || request.scheduledDate || null,
+        scheduledTime: request.scheduled_time || request.scheduledTime || null,
+        vehicleId: request.vehicle_id || request.vehicleId || null,
+        createdAt: request.created_at || request.createdAt || new Date().toISOString(),
+    };
+}
+
+function normalizeComplaint(complaint) {
+    if (!complaint) return null;
+    return {
+        ...complaint,
+        raisedBy: complaint.raised_by || complaint.raisedBy || "",
+        raisedByRole: complaint.raised_by_role || complaint.raisedByRole || "gp",
+        updatedAt: complaint.updated_at || complaint.updatedAt || complaint.created_at || complaint.createdAt || new Date().toISOString(),
+        createdAt: complaint.created_at || complaint.createdAt || new Date().toISOString(),
+    };
+}
+
+function normalizeMRFSetup(mrf) {
+    if (!mrf) return null;
+    return {
+        id: mrf.id,
+        talukId: mrf.taluk_id || mrf.talukId,
+        talukName: mrf.taluk_name || mrf.talukName,
+        mrfName: mrf.mrf_name || mrf.mrfName,
+        operatorName: mrf.operator_name || mrf.operatorName,
+        manpower: mrf.manpower ?? 0,
+        contact: mrf.contact || "",
+        isComplete: mrf.is_complete ?? mrf.isComplete ?? false,
+        zpId: mrf.zp_id || mrf.zpId || null,
+        createdAt: mrf.created_at || mrf.createdAt,
+        createdByUserId: mrf.created_by_user_id || mrf.createdByUserId || null,
+    };
+}
+
 export const useAuthStore = create()(persist((set) => ({
     user: null,
     isAuthenticated: false,
@@ -13,6 +112,38 @@ export const useAuthStore = create()(persist((set) => ({
                 useDataStore.getState()?.reset?.();
                 set({ user: result.user, isAuthenticated: true, isLoading: false });
                 useDataStore.getState()?.fetchTaluks?.().catch(() => null);
+                if (result.user.role === 'gp') {
+                    if (result.user.gpId) {
+                        useDataStore.getState()?.fetchGPSetup?.(result.user.gpId).catch(() => null);
+                    }
+                    else {
+                        useDataStore.getState()?.fetchGPSetupByUser?.(result.user.id).then((setup) => {
+                            if (setup && !result.user.gpId) {
+                                useAuthStore.setState({ user: { ...result.user, gpId: setup.id, talukId: setup.talukId } });
+                                useDataStore.getState()?.updateUser?.(result.user.id, {
+                                    gpId: setup.id,
+                                    talukId: setup.talukId,
+                                }).catch(() => null);
+                            }
+                        }).catch(() => null);
+                    }
+                }
+                else if (result.user.role === 'mrf_operator') {
+                    if (result.user.mrfId) {
+                        useDataStore.getState()?.fetchMRFSetup?.(result.user.mrfId).catch(() => null);
+                    }
+                    else {
+                        useDataStore.getState()?.fetchMRFSetupByUser?.(result.user.id).then((setup) => {
+                            if (setup && !result.user.mrfId) {
+                                useAuthStore.setState({ user: { ...result.user, mrfId: setup.id, talukId: setup.talukId } });
+                                useDataStore.getState()?.updateUser?.(result.user.id, {
+                                    mrfId: setup.id,
+                                    talukId: setup.talukId,
+                                }).catch(() => null);
+                            }
+                        }).catch(() => null);
+                    }
+                }
                 return true;
             }
             set({ isLoading: false });
@@ -53,115 +184,300 @@ const mockTaluks = [
     { id: "taluk-002", name: "Taluk B", zpId: "zp-001" },
     { id: "taluk-003", name: "Taluk C", zpId: "zp-001" },
 ];
-const mockWasteRequests = [
-    {
-        id: "req-001",
-        gpId: "gp-001",
-        gpName: "Village Panchayat A",
-        mrfId: "mrf-001",
-        quantity: 500,
-        status: "pending",
-        createdAt: new Date().toISOString(),
-    },
-    {
-        id: "req-002",
-        gpId: "gp-002",
-        gpName: "Village Panchayat B",
-        mrfId: "mrf-001",
-        quantity: 350,
-        status: "accepted",
-        createdAt: new Date(Date.now() - 86400000).toISOString(),
-    },
-    {
-        id: "req-003",
-        gpId: "gp-003",
-        gpName: "Village Panchayat C",
-        mrfId: "mrf-001",
-        quantity: 200,
-        status: "scheduled",
-        scheduledDate: "2024-02-15",
-        scheduledTime: "10:00",
-        vehicleId: "v-001",
-        createdAt: new Date(Date.now() - 172800000).toISOString(),
-    },
-];
-const mockComplaints = [
-    {
-        id: "c-001",
-        raisedBy: "gp_user",
-        raisedByRole: "gp",
-        subject: "Delayed Pickup",
-        description: "Waste pickup has been delayed by 3 days",
-        status: "open",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-    },
-    {
-        id: "c-002",
-        raisedBy: "mrf_user",
-        raisedByRole: "mrf",
-        subject: "Vehicle Breakdown",
-        description: "Collection vehicle KA-01-1234 needs urgent repair",
-        status: "in-progress",
-        createdAt: new Date(Date.now() - 86400000).toISOString(),
-        updatedAt: new Date().toISOString(),
-    },
-];
 export const useDataStore = create()(persist((set) => ({
     // Initial State
     gpSetup: null,
     supervisors: [],
     gpVehicles: [],
     dailyWasteEntries: [],
-    wasteRequests: mockWasteRequests.filter((r) => r.gpId === "gp-001"),
+    wasteRequests: [],
     mrfSetup: null,
     mrfVehicles: [],
-    incomingRequests: mockWasteRequests,
+    incomingRequests: [],
     wasteReceived: [],
     financialEntries: [],
     zpSetup: null,
     users: [],
     gpMrfMappings: [],
     taluks: [],
-    complaints: mockComplaints,
+    complaints: [],
     dashboardMetrics: null,
     // GP Actions
-    setGPSetup: (setup) => {
-        api.saveGPSetup(setup).catch(() => null);
-        set({ gpSetup: setup });
+    setGPSetup: async (setup) => {
+        try {
+            const result = await api.saveGPSetup(setup);
+            set({ gpSetup: setup });
+            return result;
+        } catch (error) {
+            throw error;
+        }
+    },
+    fetchGPSetup: async (gpId) => {
+        try {
+            const result = await api.getGPSetup(gpId);
+            const normalized = normalizeGPSetup(result);
+            if (normalized) {
+                set({ gpSetup: normalized });
+                useDataStore.getState()?.fetchDailyWasteEntries?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchGPVehicles?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchWasteRequests?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchSupervisors?.(normalized.id).catch(() => null);
+            }
+            return normalized;
+        } catch (error) {
+            return null;
+        }
+    },
+    fetchGPSetupByUser: async (userId) => {
+        try {
+            const result = await api.getGPSetupByUser(userId);
+            const normalized = normalizeGPSetup(result);
+            if (normalized) {
+                set({ gpSetup: normalized });
+                useDataStore.getState()?.fetchDailyWasteEntries?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchGPVehicles?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchWasteRequests?.(normalized.id).catch(() => null);
+                useDataStore.getState()?.fetchSupervisors?.(normalized.id).catch(() => null);
+            }
+            return normalized;
+        } catch (error) {
+            return null;
+        }
+    },
+    updateUser: async (userId, updates) => {
+        try {
+            const result = await api.updateUser(userId, updates);
+            if (result) {
+                return result;
+            }
+            return null;
+        } catch (error) {
+            return null;
+        }
     },
     addSupervisor: (supervisor) => {
-        api.saveSupervisor(supervisor).catch(() => null);
-        set((state) => ({ supervisors: [...state.supervisors, supervisor] }));
+        const normalizedSupervisor = normalizeSupervisor(supervisor);
+        api.saveSupervisor(supervisor).then((result) => {
+            const savedSupervisor = normalizeSupervisor(result);
+            if (savedSupervisor) {
+                set((state) => ({
+                    supervisors: state.supervisors.some((item) => item.id === savedSupervisor.id)
+                        ? state.supervisors.map((item) => item.id === savedSupervisor.id ? savedSupervisor : item)
+                        : [...state.supervisors, savedSupervisor],
+                }));
+            }
+        }).catch(() => null);
+        if (normalizedSupervisor) {
+            set((state) => ({ supervisors: [...state.supervisors, normalizedSupervisor] }));
+        }
     },
-    updateSupervisor: (id, updates) => set((state) => ({
-        supervisors: state.supervisors.map((s) => s.id === id ? { ...s, ...updates } : s),
-    })),
-    addGPVehicle: (vehicle) => {
-        api.saveGPVehicle(vehicle).catch(() => null);
-        set((state) => ({ gpVehicles: [...state.gpVehicles, vehicle] }));
+    updateSupervisor: (id, updates) => {
+        api.updateSupervisor(id, updates).then((result) => {
+            const savedSupervisor = normalizeSupervisor(result);
+            if (savedSupervisor) {
+                set((state) => ({
+                    supervisors: state.supervisors.map((supervisor) => supervisor.id === id ? savedSupervisor : supervisor),
+                }));
+            }
+        }).catch(() => null);
+        set((state) => ({
+            supervisors: state.supervisors.map((supervisor) => supervisor.id === id ? normalizeSupervisor({ ...supervisor, ...updates }) : supervisor),
+        }));
+    },
+    deleteSupervisor: (id) => {
+        api.deleteSupervisor(id).catch(() => null);
+        set((state) => ({ supervisors: state.supervisors.filter((s) => s.id !== id) }));
+    },
+    fetchSupervisors: async (gpId) => {
+        try {
+            const result = await api.getSupervisors(gpId);
+            const normalizedSupervisors = (result || []).map(normalizeSupervisor).filter(Boolean);
+            set({ supervisors: normalizedSupervisors });
+            return normalizedSupervisors;
+        } catch (error) {
+            return [];
+        }
+    },
+    addGPVehicle: async (vehicle) => {
+        const result = await api.saveGPVehicle(vehicle);
+        const savedVehicle = normalizeVehicle(result);
+        if (savedVehicle) {
+            set((state) => ({ gpVehicles: [...state.gpVehicles, savedVehicle] }));
+        }
+        return savedVehicle;
+    },
+    updateGPVehicle: async (vehicleId, updates) => {
+        const result = await api.updateGPVehicle(vehicleId, updates);
+        const savedVehicle = normalizeVehicle(result);
+        if (savedVehicle) {
+            set((state) => ({
+                gpVehicles: state.gpVehicles.map((vehicle) => vehicle.id === vehicleId ? savedVehicle : vehicle),
+            }));
+        }
+        return savedVehicle;
+    },
+    deleteGPVehicle: async (vehicleId) => {
+        await api.deleteGPVehicle(vehicleId);
+        set((state) => ({ gpVehicles: state.gpVehicles.filter((vehicle) => vehicle.id !== vehicleId) }));
+        return true;
+    },
+    fetchGPVehicles: async (gpId) => {
+        try {
+            const result = await api.getGPVehicles(gpId);
+            const normalizedVehicles = (result || []).map(normalizeVehicle).filter(Boolean);
+            set({ gpVehicles: normalizedVehicles });
+            return normalizedVehicles;
+        } catch (error) {
+            return [];
+        }
     },
     addDailyWasteEntry: (entry) => {
-        api.saveDailyWasteEntry(entry).catch(() => null);
-        set((state) => ({
-            dailyWasteEntries: [...state.dailyWasteEntries, entry],
-        }));
+        const normalizedEntry = normalizeDailyWasteEntry(entry);
+        api.saveDailyWasteEntry(entry).then((result) => {
+            const savedEntry = normalizeDailyWasteEntry(result);
+            if (savedEntry) {
+                set((state) => ({
+                    dailyWasteEntries: state.dailyWasteEntries.some((item) => item.id === savedEntry.id)
+                        ? state.dailyWasteEntries.map((item) => item.id === savedEntry.id ? savedEntry : item)
+                        : [...state.dailyWasteEntries, savedEntry],
+                }));
+            }
+        }).catch(() => null);
+        if (normalizedEntry) {
+            set((state) => ({ dailyWasteEntries: [...state.dailyWasteEntries, normalizedEntry] }));
+        }
     },
-    addWasteRequest: (request) => {
-        api.createWasteRequest(request).catch(() => null);
+    fetchDailyWasteEntries: async (gpId) => {
+        try {
+            const result = await api.getDailyWasteEntries(gpId);
+            const normalizedEntries = (result || []).map(normalizeDailyWasteEntry).filter(Boolean);
+            set({ dailyWasteEntries: normalizedEntries });
+            return normalizedEntries;
+        } catch (error) {
+            return [];
+        }
+    },
+    addWasteRequest: async (request) => {
+        const result = await api.createWasteRequest(request);
+        const savedRequest = normalizeWasteRequest(result);
+        if (savedRequest) {
+            set((state) => ({
+                wasteRequests: [savedRequest, ...state.wasteRequests],
+                incomingRequests: [savedRequest, ...state.incomingRequests],
+            }));
+        }
+        return savedRequest;
+    },
+    fetchWasteRequests: async (gpId) => {
+        try {
+            const result = await api.getGPWasteRequests(gpId);
+            const normalizedRequests = (result || []).map(normalizeWasteRequest).filter(Boolean);
+            set({ wasteRequests: normalizedRequests });
+            return normalizedRequests;
+        } catch (error) {
+            return [];
+        }
+    },
+    deleteWasteRequest: async (requestId) => {
+        await api.deleteWasteRequest(requestId);
         set((state) => ({
-            wasteRequests: [...state.wasteRequests, request],
-            incomingRequests: [...state.incomingRequests, request],
+            wasteRequests: state.wasteRequests.filter((request) => request.id !== requestId),
+            incomingRequests: state.incomingRequests.filter((request) => request.id !== requestId),
         }));
+        return true;
     },
     // MRF Actions
-    setMRFSetup: (setup) => {
-        api.saveMRFSetup(setup).catch(() => null);
-        set({ mrfSetup: setup });
+    setMRFSetup: async (setup) => {
+        try {
+            const result = await api.saveMRFSetup(setup);
+            console.log("MRF setup saved to database:", result);
+            const normalized = normalizeMRFSetup(result);
+            set({ mrfSetup: normalized });
+            return true;
+        } catch (error) {
+            const errorMsg = error?.message || JSON.stringify(error);
+            console.error("Failed to save MRF setup:", errorMsg);
+            throw error;
+        }
     },
-    addMRFVehicle: (vehicle) => {
-        api.saveMRFVehicle(vehicle).catch(() => null);
-        set((state) => ({ mrfVehicles: [...state.mrfVehicles, vehicle] }));
+    fetchMRFSetup: async (mrfId) => {
+        try {
+            const result = await api.getMRFSetup(mrfId);
+            const normalized = normalizeMRFSetup(result);
+            if (normalized) {
+                set({ mrfSetup: normalized });
+            }
+            return normalized;
+        } catch (error) {
+            console.error("Failed to fetch MRF setup:", error);
+            return null;
+        }
+    },
+    fetchMRFSetupByUser: async (userId) => {
+        try {
+            const result = await api.getMRFSetupByUser(userId);
+            const normalized = normalizeMRFSetup(result);
+            if (normalized) {
+                set({ mrfSetup: normalized });
+            }
+            return normalized;
+        } catch (error) {
+            console.error("Failed to fetch MRF setup by user:", error);
+            return null;
+        }
+    },
+    addMRFVehicle: async (vehicle) => {
+        try {
+            const result = await api.saveMRFVehicle(vehicle);
+            const normalized = normalizeVehicle(result);
+            if (normalized) {
+                set((state) => ({ mrfVehicles: [...state.mrfVehicles, normalized] }));
+            }
+            return normalized;
+        } catch (error) {
+            console.error("Failed to add MRF vehicle:", error);
+            throw error;
+        }
+    },
+    fetchMRFVehicles: async (mrfId) => {
+        try {
+            const result = await api.getMRFVehicles(mrfId);
+            const normalized = (result || []).map(normalizeVehicle).filter(Boolean);
+            set({ mrfVehicles: normalized });
+            return normalized;
+        } catch (error) {
+            console.error("Failed to fetch MRF vehicles:", error);
+            return [];
+        }
+    },
+    updateMRFVehicle: async (vehicleId, updates) => {
+        try {
+            const result = await api.updateMRFVehicle(vehicleId, updates);
+            const normalized = normalizeVehicle(result);
+            if (normalized) {
+                set((state) => ({
+                    mrfVehicles: state.mrfVehicles.map((v) =>
+                        v.id === vehicleId ? normalized : v
+                    ),
+                }));
+            }
+            return normalized;
+        } catch (error) {
+            console.error("Failed to update MRF vehicle:", error);
+            throw error;
+        }
+    },
+    deleteMRFVehicle: async (vehicleId) => {
+        try {
+            await api.deleteMRFVehicle(vehicleId);
+            set((state) => ({
+                mrfVehicles: state.mrfVehicles.filter((v) => v.id !== vehicleId),
+            }));
+            return true;
+        } catch (error) {
+            console.error("Failed to delete MRF vehicle:", error);
+            throw error;
+        }
     },
     updateRequestStatus: (id, status, scheduleData) => {
         api.updateRequestStatus(id, status, scheduleData).catch(() => null);
@@ -213,29 +529,19 @@ export const useDataStore = create()(persist((set) => ({
             supervisors: [],
             gpVehicles: [],
             dailyWasteEntries: [],
-            wasteRequests: mockWasteRequests.filter((r) => r.gpId === "gp-001"),
+            wasteRequests: [],
             mrfSetup: null,
             mrfVehicles: [],
-            incomingRequests: mockWasteRequests,
+            incomingRequests: [],
             wasteReceived: [],
             financialEntries: [],
             zpSetup: null,
             users: [],
             gpMrfMappings: [],
             taluks: [],
-            complaints: mockComplaints,
+            complaints: [],
             dashboardMetrics: null,
         });
-    },
-    fetchUsers: async () => {
-        try {
-            const result = await api.getUsers();
-            set({ users: result || [] });
-            return result || [];
-        }
-        catch (error) {
-            return [];
-        }
     },
     createUser: async (user) => {
         try {
@@ -296,17 +602,41 @@ export const useDataStore = create()(persist((set) => ({
         set((state) => ({ gpMrfMappings: [...state.gpMrfMappings, mapping] }));
     },
     // Complaint Actions
-    addComplaint: (complaint) => {
-        api.createComplaint(complaint).catch(() => null);
-        set((state) => ({ complaints: [...state.complaints, complaint] }));
+    fetchComplaints: async () => {
+        try {
+            const result = await api.getComplaints();
+            const normalizedComplaints = (result || []).map(normalizeComplaint).filter(Boolean);
+            set({ complaints: normalizedComplaints });
+            return normalizedComplaints;
+        }
+        catch (error) {
+            return [];
+        }
     },
-    updateComplaintStatus: (id, status) => {
-        api.updateComplaintStatus(id, status).catch(() => null);
+    addComplaint: async (complaint) => {
+        const result = await api.createComplaint(complaint);
+        const savedComplaint = normalizeComplaint(result);
+        if (savedComplaint) {
+            set((state) => ({ complaints: [savedComplaint, ...state.complaints] }));
+        }
+        return savedComplaint;
+    },
+    updateComplaintStatus: async (id, status) => {
+        const result = await api.updateComplaintStatus(id, status);
+        const updatedComplaint = normalizeComplaint(result);
+        if (updatedComplaint) {
+            set((state) => ({
+                complaints: state.complaints.map((complaint) => complaint.id === id ? updatedComplaint : complaint),
+            }));
+        }
+        return updatedComplaint;
+    },
+    deleteComplaint: async (id) => {
+        await api.deleteComplaint(id);
         set((state) => ({
-            complaints: state.complaints.map((c) => c.id === id
-                ? { ...c, status, updatedAt: new Date().toISOString() }
-                : c),
+            complaints: state.complaints.filter((complaint) => complaint.id !== id),
         }));
+        return true;
     },
 }), {
     name: "wms-data",

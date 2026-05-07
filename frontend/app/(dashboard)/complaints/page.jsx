@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Plus, MessageSquare, Clock, AlertCircle, CheckCircle } from "lucide-react";
+import { Loader2, Plus, MessageSquare, Clock, AlertCircle, CheckCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,6 +12,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { FieldGroup, Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Empty } from "@/components/ui/empty";
@@ -44,7 +45,7 @@ function getStatusBadgeVariant(status) {
             return "secondary";
     }
 }
-function ComplaintCard({ complaint, onStatusUpdate }) {
+function ComplaintCard({ complaint, onStatusUpdate, onDelete }) {
     const { user } = useAuthStore();
     const isZP = user?.role === "zp";
     return (<Card className="border-border/50">
@@ -70,31 +71,43 @@ function ComplaintCard({ complaint, onStatusUpdate }) {
               {complaint.updatedAt !== complaint.createdAt && (<span>Updated: {new Date(complaint.updatedAt).toLocaleDateString()}</span>)}
             </div>
           </div>
-          {isZP && complaint.status !== "resolved" && onStatusUpdate && (<Select value={complaint.status} onValueChange={(value) => onStatusUpdate(complaint.id, value)}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="open">Open</SelectItem>
-                <SelectItem value="in-progress">In Progress</SelectItem>
-                <SelectItem value="resolved">Resolved</SelectItem>
-              </SelectContent>
-            </Select>)}
+          <div className="flex items-center gap-2">
+            {isZP && complaint.status !== "resolved" && onStatusUpdate && (<Select value={complaint.status} onValueChange={(value) => onStatusUpdate(complaint.id, value)}>
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="open">Open</SelectItem>
+                  <SelectItem value="in-progress">In Progress</SelectItem>
+                  <SelectItem value="resolved">Resolved</SelectItem>
+                </SelectContent>
+              </Select>)}
+            {onDelete && (<Button variant="ghost" size="icon" className="text-destructive" onClick={() => onDelete(complaint)}>
+                <Trash2 className="h-4 w-4"/>
+              </Button>)}
+          </div>
         </div>
       </CardContent>
     </Card>);
 }
 export default function ComplaintsPage() {
     const { user } = useAuthStore();
-    const { complaints, addComplaint, updateComplaintStatus } = useDataStore();
+  const { complaints, fetchComplaints, addComplaint, updateComplaintStatus, deleteComplaint } = useDataStore();
     const [isOpen, setIsOpen] = useState(false);
     const [filter, setFilter] = useState("all");
+    const [deleteTarget, setDeleteTarget] = useState(null);
     const { register, handleSubmit, reset, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(complaintSchema),
     });
+
+      useEffect(() => {
+        fetchComplaints().catch(() => null);
+      }, [fetchComplaints]);
+
     const onSubmit = async (data) => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        addComplaint({
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          await addComplaint({
             id: `c-${Date.now()}`,
             raisedBy: user?.username || "Unknown",
             raisedByRole: user?.role || "gp",
@@ -103,14 +116,34 @@ export default function ComplaintsPage() {
             status: "open",
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
-        });
-        toast.success("Complaint submitted successfully!");
-        reset();
-        setIsOpen(false);
+          });
+          toast.success("Complaint submitted successfully!");
+          reset();
+          setIsOpen(false);
+        }
+        catch (error) {
+          toast.error(error?.message || "Failed to submit complaint");
+        }
     };
-    const handleStatusUpdate = (id, status) => {
-        updateComplaintStatus(id, status);
-        toast.success(`Complaint status updated to "${status}"`);
+      const handleStatusUpdate = async (id, status) => {
+        try {
+          await updateComplaintStatus(id, status);
+          toast.success(`Complaint status updated to "${status}"`);
+        }
+        catch (error) {
+          toast.error(error?.message || "Failed to update complaint status");
+        }
+    };
+    const confirmDelete = async () => {
+      if (!deleteTarget) return;
+      try {
+        await deleteComplaint(deleteTarget.id);
+        toast.success("Complaint deleted successfully!");
+        setDeleteTarget(null);
+      }
+      catch (error) {
+        toast.error(error?.message || "Failed to delete complaint");
+      }
     };
     const filteredComplaints = filter === "all"
         ? complaints
@@ -225,9 +258,26 @@ export default function ComplaintsPage() {
                 : `There are no complaints with "${filter}" status`}/>
               </CardContent>
             </Card>) : (<div className="space-y-4">
-              {filteredComplaints.map((complaint) => (<ComplaintCard key={complaint.id} complaint={complaint} onStatusUpdate={user?.role === "zp" ? handleStatusUpdate : undefined}/>))}
+              {filteredComplaints.map((complaint) => (<ComplaintCard key={complaint.id} complaint={complaint} onStatusUpdate={user?.role === "zp" ? handleStatusUpdate : undefined} onDelete={setDeleteTarget}/>))}
             </div>)}
         </TabsContent>
       </Tabs>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Complaint</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this complaint? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>);
 }

@@ -1,4 +1,5 @@
 "use client";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -22,13 +23,20 @@ const wasteEntrySchema = z.object({
     dispatchedWaste: z.coerce.number().min(0, "Cannot be negative"),
 });
 export default function WasteEntryPage() {
-    const { dailyWasteEntries, addDailyWasteEntry, gpSetup } = useDataStore();
+  const { dailyWasteEntries, addDailyWasteEntry, fetchDailyWasteEntries, gpSetup } = useDataStore();
     const { register, handleSubmit, reset, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(wasteEntrySchema),
         defaultValues: {
             date: new Date().toISOString().split("T")[0],
         },
     });
+
+  useEffect(() => {
+    if (gpSetup?.id) {
+      fetchDailyWasteEntries(gpSetup.id).catch(() => null);
+    }
+  }, [gpSetup?.id, fetchDailyWasteEntries]);
+
     const onSubmit = async (data) => {
         await new Promise((resolve) => setTimeout(resolve, 500));
         addDailyWasteEntry({

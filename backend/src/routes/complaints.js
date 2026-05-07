@@ -58,4 +58,19 @@ router.patch(
   })
 );
 
+router.delete(
+  "/:complaintId",
+  asyncHandler(async (req, res) => {
+    const { complaintId } = req.params;
+
+    const { error } = await supabase
+      .from("complaints")
+      .delete()
+      .eq("id", complaintId);
+
+    if (error) return fail(res, error.message, 500);
+    return ok(res, { id: complaintId });
+  })
+);
+
 module.exports = router;

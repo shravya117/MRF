@@ -1,9 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, Plus, Package, Clock, CheckCircle, XCircle, Calendar } from "lucide-react";
+import { Loader2, Plus, Package, Clock, CheckCircle, XCircle, Calendar, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Empty } from "@/components/ui/empty";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDataStore } from "@/lib/store";
 const requestSchema = z.object({
     quantity: z.coerce.number().min(1, "Quantity must be at least 1 kg"),
@@ -49,26 +50,49 @@ function getStatusBadgeVariant(status) {
     }
 }
 export default function RequestsPage() {
-    const { wasteRequests, addWasteRequest, gpSetup } = useDataStore();
+  const { wasteRequests, addWasteRequest, fetchWasteRequests, deleteWasteRequest, gpSetup } = useDataStore();
     const [isOpen, setIsOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
     const { register, handleSubmit, reset, formState: { errors, isSubmitting }, } = useForm({
         resolver: zodResolver(requestSchema),
     });
+
+  useEffect(() => {
+    if (gpSetup?.id) {
+      fetchWasteRequests(gpSetup.id).catch(() => null);
+    }
+  }, [gpSetup?.id, fetchWasteRequests]);
+
     const onSubmit = async (data) => {
+      try {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        addWasteRequest({
-            id: `req-${Date.now()}`,
-            gpId: gpSetup?.id || "",
-            gpName: gpSetup?.gpName || "Unknown GP",
-            mrfId: "mrf-001", // In real app, this would be mapped
-            quantity: data.quantity,
-            status: "pending",
-            createdAt: new Date().toISOString(),
+        await addWasteRequest({
+          id: `req-${Date.now()}`,
+          gpId: gpSetup?.id || "",
+          gpName: gpSetup?.gpName || "Unknown GP",
+          mrfId: null,
+          quantity: data.quantity,
+          status: "pending",
+          createdAt: new Date().toISOString(),
         });
         toast.success("Request submitted successfully!");
         reset();
         setIsOpen(false);
+      } catch (error) {
+        toast.error(error?.message || "Failed to submit request");
+      }
     };
+
+  const confirmDelete = async () => {
+      if (!deleteTarget) return;
+      try {
+        await deleteWasteRequest(deleteTarget.id);
+        toast.success("Request deleted successfully!");
+        setDeleteTarget(null);
+      } catch (error) {
+        toast.error(error?.message || "Failed to delete request");
+      }
+  };
     const pendingCount = wasteRequests.filter((r) => r.status === "pending").length;
     const acceptedCount = wasteRequests.filter((r) => r.status === "accepted" || r.status === "scheduled").length;
     return (<div className="space-y-6">
@@ -171,6 +195,7 @@ export default function RequestsPage() {
                   <TableHead>Status</TableHead>
                   <TableHead>Scheduled</TableHead>
                   <TableHead>Requested On</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -196,10 +221,32 @@ export default function RequestsPage() {
                     <TableCell className="text-muted-foreground">
                       {new Date(request.createdAt).toLocaleDateString()}
                     </TableCell>
+                    <TableCell className="text-right">
+                      <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setDeleteTarget(request)}>
+                        <Trash2 className="h-4 w-4"/>
+                      </Button>
+                    </TableCell>
                   </TableRow>))}
               </TableBody>
             </Table>)}
         </CardContent>
       </Card>
+
+      <AlertDialog open={!!deleteTarget} onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Request</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this request? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>);
 }
