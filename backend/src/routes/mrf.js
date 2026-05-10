@@ -116,6 +116,55 @@ router.post(
   })
 );
 
+router.post(
+  "/financials",
+  asyncHandler(async (req, res) => {
+
+    const payload = req.body || {};
+
+    const row = {
+      id: payload.id || `fin-${Date.now()}`,
+
+      mrf_id: payload.mrfId,
+
+      date: payload.date,
+
+      plastic_sold: payload.plasticSold || 0,
+      plastic_revenue: payload.plasticRevenue || 0,
+
+      rdf: payload.rdf || 0,
+      rdf_revenue: payload.rdfRevenue || 0,
+
+      road_usage: payload.roadUsage || 0,
+      road_usage_revenue: payload.roadUsageRevenue || 0,
+
+      other_waste: payload.otherWaste || 0,
+      other_revenue: payload.otherRevenue || 0,
+
+      total_revenue: payload.totalRevenue || 0,
+
+      expenses: payload.expenses || 0,
+
+      profit_loss:
+        (payload.totalRevenue || 0) -
+        (payload.expenses || 0),
+
+      created_at:
+        payload.createdAt || new Date().toISOString(),
+    };
+
+    const { data, error } = await supabase
+      .from("financial_entries")
+      .insert(row)
+      .select("*")
+      .single();
+
+    if (error) return fail(res, error.message, 500);
+
+    return ok(res, data, 201);
+  })
+);
+
 router.get(
   "/:mrfId/requests",
   asyncHandler(async (req, res) => {
