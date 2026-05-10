@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 import { useDataStore } from "@/lib/store";
 import {
   BarChart,
@@ -41,17 +42,38 @@ import {
   Legend,
 } from "recharts";
 export default function ZPDashboard() {
-  const { zpSetup, taluks, dashboardMetrics, fetchDashboardMetrics } =
-    useDataStore();
+  const { zpSetup, dashboardMetrics, fetchDashboardMetrics } = useDataStore();
   useEffect(() => {
-    if (!dashboardMetrics) fetchDashboardMetrics().catch(() => null);
-    const id = setInterval(() => {
-      fetchDashboardMetrics().catch(() => null);
-    }, 30000); // 30s
-    return () => clearInterval(id);
-  }, [dashboardMetrics, fetchDashboardMetrics]);
+    fetchDashboardMetrics().catch(() => null);
+
+    if (!supabase) return () => {};
+
+    const tables = [
+      "gps",
+      "taluks",
+      "daily_waste_entries",
+      "financial_entries",
+      "waste_received",
+      "swm_sheds",
+    ];
+
+    const channels = tables.map((table) =>
+      supabase
+        .channel(`zp-dashboard-${table}`)
+        .on("postgres_changes", { event: "*", schema: "public", table }, () => {
+          fetchDashboardMetrics().catch(() => null);
+        })
+        .subscribe(),
+    );
+
+    return () => {
+      channels.forEach((channel) => {
+        supabase.removeChannel(channel).catch(() => null);
+      });
+    };
+  }, [fetchDashboardMetrics]);
   const metrics = dashboardMetrics || {
-    totalTaluks: taluks.length,
+    totalTaluks: 0,
     totalGPs: 0,
     totalHouseholds: 0,
     totalShops: 0,
@@ -69,6 +91,7 @@ export default function ZPDashboard() {
     totalWasteHandled: 0,
     totalRevenue: 0,
     totalProfitLoss: 0,
+    monthlyFinancials: [],
   };
   const stats = [
     {
@@ -109,14 +132,7 @@ export default function ZPDashboard() {
       color: "#F97316",
     }, // professional orange
   ];
-  const monthlyData = [
-    { month: "Jan", revenue: 45000, expenses: 32000 },
-    { month: "Feb", revenue: 52000, expenses: 28000 },
-    { month: "Mar", revenue: 48000, expenses: 35000 },
-    { month: "Apr", revenue: 61000, expenses: 31000 },
-    { month: "May", revenue: 55000, expenses: 29000 },
-    { month: "Jun", revenue: 67000, expenses: 34000 },
-  ];
+  const monthlyData = metrics.monthlyFinancials || [];
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-2">
@@ -308,7 +324,10 @@ export default function ZPDashboard() {
                       color: "hsl(var(--foreground))",
                       fontSize: 13,
                     }}
-                    formatter={(value) => [`₹${value.toLocaleString()}`, ""]}
+                    formatter={(value, name) => [
+                      `₹${value.toLocaleString()}`,
+                      name,
+                    ]}
                   />
                   <Bar
                     dataKey="revenue"
@@ -321,6 +340,17 @@ export default function ZPDashboard() {
                     fill="#f97316"
                     radius={[4, 4, 0, 0]}
                     name="Expenses"
+                  />
+                  <Legend
+                    verticalAlign="top"
+                    align="right"
+                    iconType="circle"
+                    wrapperStyle={{
+                      color: "hsl(var(--muted-foreground))",
+                      fontSize: 13,
+                      fontWeight: 600,
+                      paddingBottom: 8,
+                    }}
                   />
                 </BarChart>
               </ResponsiveContainer>

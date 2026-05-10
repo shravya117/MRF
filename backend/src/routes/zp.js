@@ -179,22 +179,23 @@ router.delete(
 router.get(
   "/dashboard",
   asyncHandler(async (req, res) => {
-    const [taluksQ, gpsQ, vehiclesQ, wasteQ, finQ, swmQ] = await Promise.all([
-      supabase
-        .from("taluks")
-        .select("id, swm_sheds", { count: "exact", head: true }),
-      supabase.from("gps").select("households, shops, institutions"),
-      supabase.from("vehicles").select("id", { count: "exact", head: true }),
-      supabase
-        .from("daily_waste_entries")
-        .select("wet_waste, dry_waste, sanitary_waste"),
-      supabase
-        .from("financial_entries")
-        .select(
-          "plastic_sold, rdf, road_usage, total_revenue, profit_loss, other_waste",
-        ),
-      supabase.from("taluks").select("swm_sheds"),
-    ]);
+    const [taluksQ, gpsQ, wasteQ, finQ, wasteReceivedQ, swmShedsQ] =
+      await Promise.all([
+        supabase
+          .from("taluks")
+          .select("id, vehicles_count", { count: "exact" }),
+        supabase.from("gps").select("households, shops, institutions"),
+        supabase
+          .from("daily_waste_entries")
+          .select("wet_waste, dry_waste, sanitary_waste"),
+        supabase
+          .from("financial_entries")
+          .select(
+            "date, plastic_sold, rdf, road_usage, total_revenue, expenses, profit_loss, other_waste",
+          ),
+        supabase.from("waste_received").select("weighbridge_weight"),
+        supabase.from("swm_sheds").select("id", { count: "exact", head: true }),
+      ]);
 
     if (taluksQ.error && !isMissingTableError(taluksQ.error)) {
       return fail(res, "Failed to load total taluks", 500, {
@@ -204,11 +205,6 @@ router.get(
     if (gpsQ.error && !isMissingTableError(gpsQ.error)) {
       return fail(res, "Failed to load GP metrics", 500, {
         error: gpsQ.error.message,
-      });
-    }
-    if (vehiclesQ.error && !isMissingTableError(vehiclesQ.error)) {
-      return fail(res, "Failed to load vehicle metrics", 500, {
-        error: vehiclesQ.error.message,
       });
     }
     if (wasteQ.error && !isMissingTableError(wasteQ.error)) {
@@ -221,20 +217,65 @@ router.get(
         error: finQ.error.message,
       });
     }
+    if (wasteReceivedQ.error && !isMissingTableError(wasteReceivedQ.error)) {
+      return fail(res, "Failed to load received waste metrics", 500, {
+        error: wasteReceivedQ.error.message,
+      });
+    }
+    if (swmShedsQ.error && !isMissingTableError(swmShedsQ.error)) {
+      return fail(res, "Failed to load SWM sheds count", 500, {
+        error: swmShedsQ.error.message,
+      });
+    }
 
+    const taluks = taluksQ.data || [];
     const gps = gpsQ.data || [];
     const waste = wasteQ.data || [];
     const financials = finQ.data || [];
-    const swmSheds = swmQ.data || [];
+    const receivedWaste = wasteReceivedQ.data || [];
 
     const totalPlasticSold = financials.reduce(
       (s, r) => s + Number(r.plastic_sold || 0),
+      0,
+    );
+    const totalPlasticSentToRDF = financials.reduce(
+      (s, r) => s + Number(r.rdf || 0),
+      0,
+    );
+    const totalPlasticSentForRoad = financials.reduce(
+      (s, r) => s + Number(r.road_usage || 0),
       0,
     );
     const totalOtherWaste = financials.reduce(
       (s, r) => s + Number(r.other_waste || 0),
       0,
     );
+    const totalOtherNonBiodegradableWaste = receivedWaste.reduce(
+      (s, r) => s + Number(r.weighbridge_weight || 0),
+      0,
+    );
+    const totalWasteHandled = totalOtherNonBiodegradableWaste;
+
+    const monthlyBuckets = {};
+    for (const row of financials) {
+      if (!row.date) continue;
+      const key = String(row.date).slice(0, 7);
+      if (!monthlyBuckets[key]) {
+        const [year, month] = key.split("-");
+        const dateForLabel = new Date(Number(year), Number(month) - 1, 1);
+        monthlyBuckets[key] = {
+          month: dateForLabel.toLocaleString("en-US", { month: "short" }),
+          revenue: 0,
+          expenses: 0,
+        };
+      }
+      monthlyBuckets[key].revenue += Number(row.total_revenue || 0);
+      monthlyBuckets[key].expenses += Number(row.expenses || 0);
+    }
+
+    const monthlyFinancials = Object.keys(monthlyBuckets)
+      .sort()
+      .map((key) => monthlyBuckets[key]);
 
     const metrics = {
       totalTaluks: taluksQ.count || 0,
@@ -242,10 +283,11 @@ router.get(
       totalHouseholds: gps.reduce((s, r) => s + (r.households || 0), 0),
       totalShops: gps.reduce((s, r) => s + (r.shops || 0), 0),
       totalInstitutions: gps.reduce((s, r) => s + (r.institutions || 0), 0),
-      totalVehicles: vehiclesQ.count || 0,
-      totalSwmSheds: swmQ.error
-        ? 0
-        : swmSheds.reduce((s, r) => s + (r.swm_sheds || 0), 0),
+      totalVehicles: taluks.reduce(
+        (s, r) => s + Number(r.vehicles_count || 0),
+        0,
+      ),
+      totalSwmSheds: swmShedsQ.count || 0,
       totalWetWaste: waste.reduce((s, r) => s + Number(r.wet_waste || 0), 0),
       totalDryWaste: waste.reduce((s, r) => s + Number(r.dry_waste || 0), 0),
       totalSanitaryWaste: waste.reduce(
@@ -253,17 +295,11 @@ router.get(
         0,
       ),
       totalPlasticSold,
-      totalPlasticSentToRDF: financials.reduce(
-        (s, r) => s + Number(r.rdf || 0),
-        0,
-      ),
-      totalPlasticSentForRoad: financials.reduce(
-        (s, r) => s + Number(r.road_usage || 0),
-        0,
-      ),
+      totalPlasticSentToRDF,
+      totalPlasticSentForRoad,
       totalOtherWaste,
-      totalOtherNonBiodegradableWaste: totalOtherWaste,
-      totalWasteHandled: totalPlasticSold + totalOtherWaste,
+      totalOtherNonBiodegradableWaste,
+      totalWasteHandled,
       totalRevenue: financials.reduce(
         (s, r) => s + Number(r.total_revenue || 0),
         0,
@@ -272,6 +308,7 @@ router.get(
         (s, r) => s + Number(r.profit_loss || 0),
         0,
       ),
+      monthlyFinancials,
     };
 
     return ok(res, metrics);
